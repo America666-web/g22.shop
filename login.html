@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Login</title>
+<link rel="stylesheet" href="styles.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="login-page">
+<div class="login-box">
+  <div class="login-logo">Kuz<span class="logo__accent">Potato</span></div>
+  <h2>Вход</h2>
+  <div id="serverNotice" style="color:#c00; margin-bottom:16px; font-size:0.95rem;"></div>
+  <div id="serverActions" style="margin-bottom:12px;">
+    <a id="launchBtn" href="launch_login.bat" download style="display:inline-block;padding:8px 12px;background:#2D5016;color:#fff;border-radius:8px;text-decoration:none;margin-bottom:8px;">Скачать и запустить сервер (Windows)</a>
+    <div style="font-size:0.95rem;color:#6b5e53;margin-top:8px;">Сохраните и запустите скачанный файл, затем откройте <a href="http://localhost:3000/login.html">http://localhost:3000/login.html</a></div>
+  </div>
+  // Firebase disabled: use local server API for auth
+  <input id="email" placeholder="логин">
+  <input id="pass" type="password" placeholder="пароль">
+  <button onclick="login()">Войти</button>
+  <button onclick="register()">Регистрация</button>
+</div>
+
+<script>
+const serverNotice = document.getElementById('serverNotice');
+
+async function checkServer(){
+  if (window.location.protocol === 'file:') {
+    serverNotice.textContent = 'Страница открыта локально. Нажмите "Запустить сервер (Windows)" — сохраните файл и запустите его в Проводнике.';
+    // Отключаем только кнопки входа/регистрации, но оставляем ссылку запуска видимой и кликабельной
+    document.querySelectorAll('button').forEach(btn => btn.disabled = true);
+    const lb = document.getElementById('launchBtn');
+    if(lb) lb.style.display = 'inline-block';
+    return;
+  }
+
+  try {
+    const resp = await fetch('/api/me');
+    if (!resp.ok) throw new Error('Сервер недоступен');
+  } catch (e) {
+    serverNotice.textContent = 'Сервер не запущен или недоступен.';
+    document.querySelectorAll('button').forEach(btn => btn.disabled = true);
+  }
+}
+
+checkServer();
+
+// Load Firebase SDKs and init if user provided firebase-config.js
+
+async function tryFirebaseLogin(email, password){
+  try{
+    const r=await fetch('/api/login',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({email,password})
+    });
+    const d=await r.json();
+    
+    if(r.ok && d.email){
+      try{ sessionStorage.setItem('user', JSON.stringify(d)); }catch(e){}
+      window.location='index.html';
+    } else {
+      alert('Ошибка: ' + (d.error || 'Неверные данные'));
+    }
+  }catch(e){ console.warn('Firebase login failed', e); }
+  return false;
+}
+
+async function tryFirebaseRegister(email, password){
+  try{
+    const r=await fetch('/api/register',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({email,password})
+    });
+    const d=await r.json();
+    
+    if(r.ok){
+      alert('Регистрация успешна! Теперь вы можете войти.');
+      document.getElementById('email').value='';
+      document.getElementById('pass').value='';
+    } else {
+      alert('Ошибка: ' + (d.error || 'Пользователь уже существует'));
+    }
+  }catch(e){ console.warn('Firebase register failed', e); alert('Ошибка Firebase: ' + (e.message||e)); }
+  return false;
+}
+
+// try-open launcher and poll server status
+const launchBtn = document.getElementById('launchBtn');
+if(launchBtn){
+  launchBtn.addEventListener('click', (e) => {
+    // try to open the bat directly (may trigger download in browser)
+    try { window.location.href = 'launch_login.bat'; } catch(err) { /* ignore */ }
+    serverNotice.textContent = 'Попытка запустить сервер... Ожидаю ответа (до 20 с).';
+    // poll /api/me until server responds or timeout
+    let attempts = 0;
+    const maxAttempts = 20; // 20s
+    const timer = setInterval(async () => {
+      attempts++;
+      try{
+        const r = await fetch('/api/me');
+        if(r.ok){
+          clearInterval(timer);
+          serverNotice.textContent = '';
+          document.querySelectorAll('button').forEach(btn => btn.disabled = false);
+          // open login page served by server to ensure relative paths work
+          if(location.origin.indexOf('http') === 0){
+            location.href = '/login.html';
+          }
+        }
+      }catch(err){
+        // still waiting
+      }
+      if(attempts >= maxAttempts){
+        clearInterval(timer);
+        serverNotice.textContent = 'Сервер не запустился автоматически. Запустите вручную файл launch_login.bat в папке проекта.';
+      }
+    }, 1000);
+
+    e.preventDefault();
+  });
+}
+
+async function login(){
+  if (window.location.protocol === 'file:') {
+    document.getElementById('serverNotice').textContent = 'Страница открыта локально. Запустите сервер и откройте ее по адресу http://localhost:3000/login.html';
+    return;
+  }
+
+  const email=document.getElementById('email').value;
+  const password=document.getElementById('pass').value;
+
+  if(!email || !password){
+    alert('Заполните все поля');
+    return;
+  }
+
+  try{
+    const ok = await tryFirebaseLogin(email, password);
+    if(ok) return;
+  }catch(e){
+    alert('Ошибка подключения: ' + e.message);
+  }
+}
+
+async function register(){
+  const email=document.getElementById('email').value;
+  const password=document.getElementById('pass').value;
+
+  if(!email || !password){
+    alert('Заполните все поля');
+    return;
+  }
+
+  if(password.length < 6){
+    alert('Пароль должен быть не менее 6 символов');
+    return;
+  }
+
+  if (window.location.protocol === 'file:') {
+    document.getElementById('serverNotice').textContent = 'Страница открыта локально. Запустите сервер и откройте ее по адресу http://localhost:3000/login.html';
+    return;
+  }
+
+  try{
+    const ok = await tryFirebaseRegister(email, password);
+    if(ok) return;
+  }catch(e){
+    alert('Ошибка подключения: ' + e.message);
+  }
+}
+</script>
+</body>
+</html>

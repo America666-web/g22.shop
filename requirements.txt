@@ -1,0 +1,8 @@
+flask
+flask-cors
+requests
+bcrypt
+pysqlite3
+
+# If running on platforms that provide sqlite3 in stdlib, pysqlite3 may be unnecessary
+# Keep versions explicit when ready for production, e.g. flask==2.2.5
